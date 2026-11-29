@@ -1,16 +1,60 @@
-describe('DEEP DIVE Landing Page E2E', () => {
+describe('DEEP DIVE — Landing Page & Navigation E2E', () => {
   beforeEach(() => {
-    // Зміни порт на свій, якщо у тебе не 5173
-    cy.visit('http://localhost:5173');
+    cy.intercept('GET', '**/api/tickets', {
+      statusCode: 200,
+      body: [
+        {
+          id: '1',
+          title: 'Solo',
+          price: 240,
+          description1: 'One-on-one coaching with a pro trainer.',
+          description2: 'Duration: 2 hours',
+          description3: 'Access to unique dive locations',
+        },
+        {
+          id: '2',
+          title: 'Group',
+          price: 399,
+          description1: 'Small group dives.',
+          description2: 'Duration: 4 hours',
+          description3: 'Access to unique dive locations',
+        },
+      ],
+    }).as('getTickets');
+
+    cy.visit('/');
   });
 
-  it('повинен завантажити сторінку та відобразити головний заголовок', () => {
-    cy.get('h1').contains('DEEP DIVE');
+  it('loads landing page and displays all main sections', () => {
+    cy.contains('h1', 'DEEP DIVE').should('be.visible');
+    cy.get('#about').should('exist');
+    cy.get('#offer').should('exist');
+    cy.get('#pricing').should('exist');
+    cy.get('#faq').should('exist');
   });
 
-  it('повинен відкривати мобільне меню при кліку на бургер', () => {
-    cy.viewport('iphone-x'); // Емулюємо мобільний екран
-    cy.get('#burgerBtn').click();
-    cy.get('#mobileMenu').should('have.class', 'active');
+  it('expands FAQ accordion items when clicked by user', () => {
+    cy.get('#faq details').first().should('not.have.attr', 'open');
+    cy.get('#faq details summary').first().click({ force: true });
+    cy.get('#faq details').first().should('have.attr', 'open');
+  });
+
+  it('navigates to booking and pricing sections via anchor links', () => {
+    cy.get('a[href="/#pricing"]').first().click({ force: true });
+    cy.url().should('include', '#pricing');
+    cy.get('#pricing').should('be.visible');
+  });
+
+  it('navigates between Login, Cart and 404 NotFound pages', () => {
+    cy.get('a[href="/login"]').first().click({ force: true });
+    cy.url().should('include', '/login');
+    cy.contains('h2', 'Welcome Diver').should('be.visible');
+
+    cy.get('a[href="/cart"]').first().click({ force: true });
+    cy.url().should('include', '/cart');
+    cy.contains('h2', 'You cart').should('be.visible');
+
+    cy.visit('/non-existent-page');
+    cy.contains(/404|not found/i).should('be.visible');
   });
 });
