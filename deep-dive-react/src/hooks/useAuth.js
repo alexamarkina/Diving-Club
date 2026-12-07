@@ -2,43 +2,52 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export const useAuth = () => {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
-    const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const navigate = useNavigate();
 
-    const login = async(email, password) => {
-        setLoading(true);
-        setError(null);
+  const authenticate = async (email, password, isSignUp = false) => {
+    setLoading(true);
+    setError(null);
 
-        try {
-            const response = await fetch('https://6ae64b83877d34ccafc2c349.mockapi.io/tickets');
-            if (!response.ok) throw new Error('Server error');
+    const endpoint = isSignUp ? '/api/auth/register' : '/api/auth/login';
 
-            if (email && password) {
-                localStorage.setItem('token', 'fake-jwt-token-12345');
-                localStorage.setItem('userEmail', email);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      });
 
-                if (!localStorage.getItem('userName')) {
-                    const defaultName = email.split('@')[0];
-                    localStorage.setItem('userName', defaultName);
-                }
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Authorisation failed');
+      }
 
-                navigate('/cabinet');
-            } else {
-                throw new Error('Please, enter email and password');
-            }
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
+      const data = await response.json();
+      if (data.token) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('userEmail', email);
 
-    const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('userEmail');
-        navigate('/login');
-    };
+        const defaultName = email.split('@')[0];
+        localStorage.setItem('userName', defaultName);
 
-    return { login, logout, loading, error };
+        navigate('/cabinet');
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('userEmail');
+    navigate('/login');
+  };
+
+  return { authenticate, logout, loading, error };
 };
