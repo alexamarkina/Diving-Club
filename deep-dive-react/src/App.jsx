@@ -21,7 +21,10 @@ function App() {
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Auth />} />
+          <Route
+            path="/login"
+            element={localStorage.getItem('token') ? <Navigate to="/cabinet" replace /> : <Auth />}
+          />
           <Route path="/cart" element={<Cart />} />
 
           <Route

@@ -14,6 +14,11 @@
       "id": 1795725520616,
       "email": "diver1@test.com",
       "password": "123"
+    },
+    {
+      "id": 1796224692991,
+      "email": "oleksandra.markina@student.uzhnu.edu.ua",
+      "password": "1q2w3e4r"
     }
   ],
   "bookings": [
@@ -29,6 +34,12 @@
       "ticket": "Solo",
       "price": 240,
       "createdAt": "2026-11-26T20:40:09.916Z"
+    },
+    {
+      "id": 1796222120398,
+      "title": "Group",
+      "price": 399,
+      "createdAt": "2026-12-02T14:35:20.398Z"
     }
   ]
 }
