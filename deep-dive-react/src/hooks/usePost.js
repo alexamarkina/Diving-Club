@@ -9,31 +9,41 @@ export const usePost = (url) => {
     setError(null);
 
     try {
-      try {
-        await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-        });
-      } catch (networkError) {
-        console.warn('Мережева помилка, але продовжуємо збереження локально:', networkError);
+      const token = localStorage.getItem('token');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const existingBookings = JSON.parse(localStorage.getItem('userBookings')) || [];
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(data),
+      });
 
-      const newBooking = {
-        id: Date.now(),
-        title: data.title || 'Diving Tour',
-        price: data.price || 0,
-        date: new Date().toLocaleDateString(),
-      };
+      const responseData = await response.json().catch(() => ({}));
 
-      const updatedBookings = [...existingBookings, newBooking];
-      localStorage.setItem('userBookings', JSON.stringify(updatedBookings));
+      if (!response.ok) {
+        throw new Error(responseData.message || `Server error: ${response.status}`);
+      }
 
-      window.dispatchEvent(new Event('bookingsUpdated'));
+      if (url.includes('/api/bookings')) {
+        const userEmail = localStorage.getItem('userEmail') || 'guest';
+        const storageKey = `userBookings_${userEmail}`;
+        const existingBookings = JSON.parse(localStorage.getItem(storageKey)) || [];
 
-      return newBooking;
+        const newBooking = {
+          id: responseData.id || Date.now(),
+          title: data.title || 'Diving Tour',
+          price: data.price || 0,
+          date: new Date().toLocaleDateString(),
+        };
+
+        localStorage.setItem(storageKey, JSON.stringify([...existingBookings, newBooking]));
+        window.dispatchEvent(new Event('bookingsUpdated'));
+      }
+
+      return responseData;
     } catch (err) {
       setError(err.message);
       throw err;

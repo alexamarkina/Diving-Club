@@ -11,9 +11,7 @@ export default function Profile() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(name);
 
-  const [email, setEmail] = useState(
-    localStorage.getItem('userEmail') || 'markinaoleksandra0@gmail.com'
-  );
+  const [email, setEmail] = useState(localStorage.getItem('userEmail') || '');
   const [phone, setPhone] = useState(localStorage.getItem('userPhone') || '+380 00 000 00 00');
   const [isEditingContacts, setIsEditingContacts] = useState(false);
   const [tempEmail, setTempEmail] = useState(email);
