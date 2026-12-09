@@ -1,5 +1,7 @@
 describe('DEEP DIVE — Landing Page & Navigation E2E', () => {
   beforeEach(() => {
+    cy.clearLocalStorage();
+
     cy.intercept('GET', '**/api/tickets', {
       statusCode: 200,
       body: [
@@ -15,7 +17,7 @@ describe('DEEP DIVE — Landing Page & Navigation E2E', () => {
           id: '2',
           title: 'Group',
           price: 399,
-          description1: 'Small group dives.',
+          description1: 'Small group dives (8-10 people).',
           description2: 'Duration: 4 hours',
           description3: 'Access to unique dive locations',
         },
@@ -25,32 +27,42 @@ describe('DEEP DIVE — Landing Page & Navigation E2E', () => {
     cy.visit('/');
   });
 
-  it('loads landing page and displays all main sections', () => {
+  it('loads landing page, fetches tickets from API and displays main sections', () => {
+    cy.wait('@getTickets');
+
     cy.contains('h1', 'DEEP DIVE').should('be.visible');
     cy.get('#about').should('exist');
     cy.get('#offer').should('exist');
-    cy.get('#pricing').should('exist');
+    cy.get('#pricing').should('be.visible');
     cy.get('#faq').should('exist');
+
+    cy.contains('h3', 'Solo').should('be.visible');
+    cy.contains('h3', 'Group').should('be.visible');
   });
 
-  it('expands FAQ accordion items when clicked by user', () => {
+  it('expands and collapses FAQ accordion items on user click', () => {
+    cy.get('#faq').scrollIntoView();
     cy.get('#faq details').first().should('not.have.attr', 'open');
-    cy.get('#faq details summary').first().click({ force: true });
+
+    cy.get('#faq details summary').first().should('be.visible').click();
     cy.get('#faq details').first().should('have.attr', 'open');
+
+    cy.get('#faq details summary').first().click();
+    cy.get('#faq details').first().should('not.have.attr', 'open');
   });
 
-  it('navigates to booking and pricing sections via anchor links', () => {
-    cy.get('a[href="/#pricing"]').first().click({ force: true });
+  it('navigates to pricing section via visible navbar anchor link', () => {
+    cy.get('a[href="/#pricing"]:visible').first().click();
     cy.url().should('include', '#pricing');
     cy.get('#pricing').should('be.visible');
   });
 
   it('navigates between Login, Cart and 404 NotFound pages', () => {
-    cy.get('a[href="/login"]').first().click({ force: true });
+    cy.get('a[href="/login"]:visible').first().click();
     cy.url().should('include', '/login');
     cy.contains('h2', 'Welcome Diver').should('be.visible');
 
-    cy.get('a[href="/cart"]').first().click({ force: true });
+    cy.get('a[href="/cart"]:visible').first().click();
     cy.url().should('include', '/cart');
     cy.contains('h2', 'You cart').should('be.visible');
 
