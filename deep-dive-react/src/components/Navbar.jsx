@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import styles from './Navbar.module.css';
+import { useAuthContext } from '../context/AuthContext';
 
 export default function Navbar() {
+  const { isAuth } = useAuthContext();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const toggleMenu = () => {
@@ -34,7 +36,7 @@ export default function Navbar() {
         </div>
 
         <div className={`${styles.navActions} ${styles.desktopOnly}`}>
-          <Link to="/login">
+          <Link to={isAuth ? '/cabinet' : '/login'}>
             <img src="/img/Cabinet.png" alt="Profile" />
           </Link>
           <Link to="/cart">
@@ -81,7 +83,7 @@ export default function Navbar() {
           <div
             style={{ display: 'flex', gap: '30px', justifyContent: 'center', marginBottom: '20px' }}
           >
-            <Link to="/login" onClick={toggleMenu}>
+            <Link to={isAuth ? '/cabinet' : '/login'}>
               <img src="/img/Cabinet.png" alt="Profile" style={{ width: '32px', height: '32px' }} />
             </Link>
             <Link to="/cart" onClick={toggleMenu}>
