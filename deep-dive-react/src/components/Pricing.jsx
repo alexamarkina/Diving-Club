@@ -2,15 +2,25 @@ import React, { useState } from 'react';
 import { useFetch } from '../hooks/useFetch';
 import { usePost } from '../hooks/usePost';
 import styles from './Pricing.module.css';
+import { useNavigate } from 'react-router-dom';
+import { useAuthContext } from '../context/AuthContext';
 
 export default function Pricing() {
   const { data: tickets, loading, error } = useFetch(`${import.meta.env.VITE_URL}/api/tickets`);
   const { postData, loading: isBooking } = usePost(`${import.meta.env.VITE_URL}/api/bookings`);
-  
+
   const [selectedTour, setSelectedTour] = useState(null);
   const [bookingSuccess, setBookingSuccess] = useState(false);
 
+  const navigate = useNavigate();
+  const { isAuth } = useAuthContext();
+
   const handleBookTour = async (tour) => {
+    if (!isAuth) {
+      alert('Please log in to book a tour.');
+      navigate('/login');
+      return;
+    }
     try {
       await postData({ title: tour.title, price: tour.price });
       setBookingSuccess(true);
@@ -19,7 +29,7 @@ export default function Pricing() {
         setSelectedTour(null);
       }, 2000);
     } catch (err) {
-      alert('Booking error');
+      alert(err.message || 'Booking error');
     }
   };
 
