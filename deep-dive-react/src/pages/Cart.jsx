@@ -5,8 +5,13 @@ import styles from './Cart.module.css';
 export default function Cart() {
   const [cartItems, setCartItems] = useState([]);
 
+  const getStorageKey = () => {
+    const email = localStorage.getItem('userEmail') || 'guest';
+    return `userBookings_${email}`;
+  };
+
   const loadCart = () => {
-    const savedBookings = JSON.parse(localStorage.getItem('userBookings')) || [];
+    const savedBookings = JSON.parse(localStorage.getItem(getStorageKey())) || [];
 
     const grouped = savedBookings.reduce((acc, current) => {
       const existing = acc.find((item) => item.title === current.title);
@@ -36,7 +41,7 @@ export default function Cart() {
         date: item.date,
       }))
     );
-    localStorage.setItem('userBookings', JSON.stringify(flatList));
+    localStorage.setItem(getStorageKey(), JSON.stringify(flatList));
     setCartItems(newItems);
     window.dispatchEvent(new Event('bookingsUpdated'));
   };
@@ -59,6 +64,11 @@ export default function Cart() {
 
   const calculateTotal = () => {
     return cartItems.reduce((total, item) => total + Number(item.price) * item.quantity, 0);
+  };
+
+  const handleCheckout = () => {
+    alert('Thanks for purchasing');
+    updateLocalStorage([]);
   };
 
   return (
@@ -111,7 +121,7 @@ export default function Cart() {
               <strong>${calculateTotal()}</strong>
             </div>
 
-            <button className={styles.checkoutBtn} onClick={() => alert('Thanks for purchasing')}>
+            <button className={styles.checkoutBtn} onClick={handleCheckout}>
               Complete Purchase
             </button>
           </>

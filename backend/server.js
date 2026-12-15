@@ -2,29 +2,51 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const jwt = require("jsonwebtoken");
-const fs = require("fs");
-const path = require("path");
+const bcrypt = require("bcryptjs");
+const mysql = require("mysql2/promise");
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-const SECRET_KEY = "deep-dive-secret-key";
-const DB_PATH = path.join(__dirname, "db.json");
+const SECRET_KEY = process.env.JWT_SECRET;
+if (!SECRET_KEY) {
+  console.error("FATAL ERROR: JWT_SECRET is not defined in .env");
+  process.exit(1);
+}
 
-const readDB = () => {
-  if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(
-      DB_PATH,
-      JSON.stringify({ users: [], bookings: [] }, null, 2)
-    );
+const isSslEnabled = process.env.DB_SSL === "true";
+
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT) || 3306,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  ...(isSslEnabled
+    ? { ssl: { rejectUnauthorized: true } }
+    : { allowPublicKeyRetrieval: true }),
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+});
+
+const authenticateToken = (req, res, next) => {
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1];
+
+  if (!token) {
+    return res.status(401).json({ message: "Access denied. Token missing." });
   }
-  return JSON.parse(fs.readFileSync(DB_PATH, "utf-8"));
-};
 
-const writeDB = (data) => {
-  fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2));
+  jwt.verify(token, SECRET_KEY, (err, decodedUser) => {
+    if (err) {
+      return res.status(403).json({ message: "Invalid or expired token." });
+    }
+    req.user = decodedUser;
+    next();
+  });
 };
 
 const tickets = [
@@ -61,25 +83,56 @@ app.get("/api/tickets", (req, res) => {
   res.json(tickets);
 });
 
-app.get("/api/bookings", (req, res) => {
-  const db = readDB();
-  res.json(db.bookings);
+app.get("/api/bookings", authenticateToken, async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT id, title, price, email AS userEmail, created_at AS createdAt
+       FROM bookings
+       WHERE user_id = ?
+       ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error("GET /api/bookings error:", error);
+    res
+      .status(500)
+      .json({ message: "Database error while fetching bookings." });
+  }
 });
 
-app.post("/api/bookings", (req, res) => {
-  const db = readDB();
-  const newBooking = {
-    id: Date.now(),
-    ...req.body,
-    createdAt: new Date().toISOString(),
-  };
-  db.bookings.push(newBooking);
-  writeDB(db);
-  res.status(201).json(newBooking);
+app.post("/api/bookings", authenticateToken, async (req, res) => {
+  const { title, price } = req.body;
+
+  if (!title || price === undefined) {
+    return res
+      .status(400)
+      .json({ message: "Tour title and price are required." });
+  }
+
+  try {
+    const [result] = await pool.execute(
+      `INSERT INTO bookings (user_id, email, title, price)
+       VALUES (?, ?, ?, ?)`,
+      [req.user.id, req.user.email, title, price]
+    );
+
+    const newBooking = {
+      id: result.insertId,
+      title,
+      price,
+      userEmail: req.user.email,
+      createdAt: new Date().toISOString(),
+    };
+
+    res.status(201).json(newBooking);
+  } catch (error) {
+    console.error("POST /api/bookings error:", error);
+    res.status(500).json({ message: "Database error while creating booking." });
+  }
 });
 
-// Реєстрація нового юзера
-app.post("/api/auth/register", (req, res) => {
+app.post("/api/auth/register", async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
@@ -88,64 +141,93 @@ app.post("/api/auth/register", (req, res) => {
       .json({ message: "Please enter your email and password" });
   }
 
-  const db = readDB();
-  const existingUser = db.users.find((u) => u.email === email);
-
-  if (existingUser) {
+  if (password.length < 6) {
     return res
       .status(400)
-      .json({ message: "User with this email already exists. Please Log in." });
+      .json({ message: "Password must be at least 6 characters long" });
   }
 
-  const newUser = { id: Date.now(), email, password };
-  db.users.push(newUser);
-  writeDB(db);
+  try {
+    const [existingUsers] = await pool.execute(
+      "SELECT id FROM users WHERE email = ?",
+      [email]
+    );
 
-  const token = jwt.sign({ id: newUser.id, email: newUser.email }, SECRET_KEY, {
-    expiresIn: "1h",
-  });
+    if (existingUsers.length > 0) {
+      return res.status(400).json({
+        message: "User with this email already exists. Please Log in.",
+      });
+    }
 
-  res.status(201).json({ token, email: newUser.email });
-});
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-// Вхід існуючого юзера
-app.post("/api/auth/login", (req, res) => {
-  const { email, password } = req.body;
+    const [result] = await pool.execute(
+      "INSERT INTO users (email, password) VALUES (?, ?)",
+      [email, hashedPassword]
+    );
 
-  if (!email || !password) {
-    return res
-      .status(400)
-      .json({ message: "Please enter your email and password" });
-  }
-
-  const db = readDB();
-  const user = db.users.find(
-    (u) => u.email === email && u.password === password
-  );
-
-  if (!user) {
-    return res.status(401).json({
-      message: "Invalid email or password. Try Sign up if you are new.",
+    const token = jwt.sign({ id: result.insertId, email }, SECRET_KEY, {
+      expiresIn: "1h",
     });
+
+    res.status(201).json({ token, email });
+  } catch (error) {
+    console.error("POST /api/auth/register error:", error);
+    res.status(500).json({ message: "Database error during registration." });
   }
-
-  const token = jwt.sign({ id: user.id, email: user.email }, SECRET_KEY, {
-    expiresIn: "1h",
-  });
-
-  res.json({ token, email: user.email });
 });
 
-const PORT = 5001;
+app.post("/api/auth/login", async (req, res) => {
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res
+      .status(400)
+      .json({ message: "Please enter your email and password" });
+  }
+
+  try {
+    const [rows] = await pool.execute(
+      "SELECT id, email, password FROM users WHERE email = ?",
+      [email]
+    );
+
+    const user = rows[0];
+    const isPasswordValid = user
+      ? await bcrypt.compare(password, user.password)
+      : false;
+
+    if (!user || !isPasswordValid) {
+      return res.status(401).json({
+        message: "Invalid email or password. Try Sign up if you are new.",
+      });
+    }
+
+    const token = jwt.sign({ id: user.id, email: user.email }, SECRET_KEY, {
+      expiresIn: "1h",
+    });
+
+    res.json({ token, email: user.email });
+  } catch (error) {
+    console.error("POST /api/auth/login error:", error);
+    res.status(500).json({ message: "Database error during login." });
+  }
+});
 
 app.post("/api/call", async (req, res) => {
   const { name, phone } = req.body;
 
+  if (!phone || !phone.trim()) {
+    return res
+      .status(400)
+      .json({ success: false, message: "Phone number is required" });
+  }
+
   const botToken = process.env.BOT_TOKEN;
   const chatId = process.env.CHAT_ID;
   const message = `🌊 New call request (DEEP DIVE)!\n👤 Name: ${
-    name || "Not specified"
-  }\n📞 Phone: ${phone}`;
+    name?.trim() || "Not specified"
+  }\n📞 Phone: ${phone.trim()}`;
 
   try {
     await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -162,6 +244,14 @@ app.post("/api/call", async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Backend successfully launched on http://localhost:${PORT}`);
+const PORT = process.env.PORT || 5001;
+app.listen(PORT, async () => {
+  try {
+    await pool.query("SELECT 1");
+    console.log(
+      `Backend successfully launched on http://localhost:${PORT} (Connected to MySQL)`
+    );
+  } catch (error) {
+    console.error("Failed to connect to MySQL:", error.message);
+  }
 });
