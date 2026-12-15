@@ -6,10 +6,13 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(() => localStorage.getItem('token'));
   const [userEmail, setUserEmail] = useState(() => localStorage.getItem('userEmail'));
 
-  const loginSuccess = (newToken, email) => {
+  const loginSuccess = (newToken, email, phone, name) => {
     localStorage.setItem('token', newToken);
     localStorage.setItem('userEmail', email);
-    localStorage.setItem('userName', email.split('@')[0]);
+    localStorage.setItem('userName', name || email.split('@')[0]);
+    if (phone) {
+      localStorage.setItem('userPhone', phone);
+    }
     setToken(newToken);
     setUserEmail(email);
   };

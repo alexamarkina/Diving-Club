@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '../context/AuthContext';
 
+const API_URL = import.meta.env.VITE_URL || 'https://diving-club.onrender.com';
+
 export const useAuth = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -15,14 +17,11 @@ export const useAuth = () => {
     const endpoint = isSignUp ? '/api/auth/register' : '/api/auth/login';
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_URL || 'https://diving-club.onrender.com'}${endpoint}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        }
-      );
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
       const data = await response.json();
 
@@ -31,7 +30,7 @@ export const useAuth = () => {
       }
 
       if (data.token) {
-        loginSuccess(data.token, data.email || email);
+        loginSuccess(data.token, data.email, data.phone, data.name);
         navigate('/cabinet');
       }
     } catch (err) {

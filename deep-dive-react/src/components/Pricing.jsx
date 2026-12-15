@@ -10,9 +10,9 @@ export default function Pricing() {
     data: tickets,
     loading,
     error,
-  } = useFetch(`${import.meta.env.VITE_URL || 'https://diving-club.onrender.com'}/api/tickets`);
+  } = useFetch(`${'https://diving-club.onrender.com'}/api/tickets`);
   const { postData, loading: isBooking } = usePost(
-    `${import.meta.env.VITE_URL || 'https://diving-club.onrender.com'}/api/bookings`
+    `${'https://diving-club.onrender.com'}/api/bookings`
   );
 
   const [selectedTour, setSelectedTour] = useState(null);

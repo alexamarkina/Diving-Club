@@ -19,14 +19,11 @@ export default function Booking() {
     }
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_URL || 'https://diving-club.onrender.com'}/api/call`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, phone }),
-        }
-      );
+      const response = await fetch(`${'https://diving-club.onrender.com'}/api/call`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone }),
+      });
 
       if (response.ok) {
         alert('Your request has been successfully submitted! A manager will call you shortly.');
