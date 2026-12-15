@@ -12,8 +12,8 @@ app.use(express.json());
 
 const SECRET_KEY = process.env.JWT_SECRET;
 if (!SECRET_KEY) {
-  console.error("FATAL ERROR: JWT_SECRET is not defined in .env");
-  process.exit(1);
+    console.error("FATAL ERROR: JWT_SECRET is not defined in .env");
+    process.exit(1);
 }
 
 const isSslEnabled = process.env.DB_SSL === "true";
@@ -33,54 +33,53 @@ const pool = mysql.createPool({
 });
 
 const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
+    const authHeader = req.headers["authorization"];
+    const token = authHeader && authHeader.split(" ")[1];
 
-  if (!token) {
-    return res.status(401).json({ message: "Access denied. Token missing." });
-  }
-
-  jwt.verify(token, SECRET_KEY, (err, decodedUser) => {
-    if (err) {
-      return res.status(403).json({ message: "Invalid or expired token." });
+    if (!token) {
+        return res.status(401).json({ message: "Access denied. Token missing." });
     }
-    req.user = decodedUser;
-    next();
-  });
+
+    jwt.verify(token, SECRET_KEY, (err, decodedUser) => {
+        if (err) {
+            return res.status(403).json({ message: "Invalid or expired token." });
+        }
+        req.user = decodedUser;
+        next();
+    });
 };
 
-const tickets = [
-  {
-    id: "1",
-    title: "Solo",
-    price: 240,
-    duration: "2 hours",
-    description1: "One-on-one coaching with a pro trainer.",
-    description2: "Duration: 2 hours",
-    description3: "Access to unique dive locations",
-  },
-  {
-    id: "2",
-    title: "Group",
-    price: 399,
-    duration: "4 hours",
-    description1: "Small group dives (8-10 people). Fun team atmosphere.",
-    description2: "Duration: 4 hours",
-    description3: "Access to unique dive locations",
-  },
-  {
-    id: "3",
-    title: "Cruise",
-    price: 590,
-    duration: "2 days",
-    description1: "Large-scale dive expedition. Includes transfer.",
-    description2: "Duration: 2 days",
-    description3: "Access to unique dive locations",
-  },
+const tickets = [{
+        id: "1",
+        title: "Solo",
+        price: 240,
+        duration: "2 hours",
+        description1: "One-on-one coaching with a pro trainer.",
+        description2: "Duration: 2 hours",
+        description3: "Access to unique dive locations",
+    },
+    {
+        id: "2",
+        title: "Group",
+        price: 399,
+        duration: "4 hours",
+        description1: "Small group dives (8-10 people). Fun team atmosphere.",
+        description2: "Duration: 4 hours",
+        description3: "Access to unique dive locations",
+    },
+    {
+        id: "3",
+        title: "Cruise",
+        price: 590,
+        duration: "2 days",
+        description1: "Large-scale dive expedition. Includes transfer.",
+        description2: "Duration: 2 days",
+        description3: "Access to unique dive locations",
+    },
 ];
 
 app.get("/api/tickets", (req, res) => {
-  res.json(tickets);
+    res.json(tickets);
 });
 
 app.get("/api/bookings", authenticateToken, async (req, res) => {
@@ -132,20 +131,20 @@ app.post("/api/bookings", authenticateToken, async (req, res) => {
   }
 });
 
-app.post("/api/auth/register", async (req, res) => {
-  const { email, password } = req.body;
+app.post("/api/auth/register", async(req, res) => {
+    const { email, password } = req.body;
 
-  if (!email || !password) {
-    return res
-      .status(400)
-      .json({ message: "Please enter your email and password" });
-  }
+    if (!email || !password) {
+        return res
+            .status(400)
+            .json({ message: "Please enter your email and password" });
+    }
 
-  if (password.length < 6) {
-    return res
-      .status(400)
-      .json({ message: "Password must be at least 6 characters long" });
-  }
+    if (password.length < 6) {
+        return res
+            .status(400)
+            .json({ message: "Password must be at least 6 characters long" });
+    }
 
   try {
     const [existingUsers] = await pool.execute(
@@ -177,14 +176,14 @@ app.post("/api/auth/register", async (req, res) => {
   }
 });
 
-app.post("/api/auth/login", async (req, res) => {
-  const { email, password } = req.body;
+app.post("/api/auth/login", async(req, res) => {
+    const { email, password } = req.body;
 
-  if (!email || !password) {
-    return res
-      .status(400)
-      .json({ message: "Please enter your email and password" });
-  }
+    if (!email || !password) {
+        return res
+            .status(400)
+            .json({ message: "Please enter your email and password" });
+    }
 
   try {
     const [rows] = await pool.execute(
@@ -214,34 +213,34 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-app.post("/api/call", async (req, res) => {
-  const { name, phone } = req.body;
+app.post("/api/call", async(req, res) => {
+    const { name, phone } = req.body;
 
-  if (!phone || !phone.trim()) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Phone number is required" });
-  }
+    if (!phone || !phone.trim()) {
+        return res
+            .status(400)
+            .json({ success: false, message: "Phone number is required" });
+    }
 
-  const botToken = process.env.BOT_TOKEN;
-  const chatId = process.env.CHAT_ID;
-  const message = `🌊 New call request (DEEP DIVE)!\n👤 Name: ${
+    const botToken = process.env.BOT_TOKEN;
+    const chatId = process.env.CHAT_ID;
+    const message = `🌊 New call request (DEEP DIVE)!\n👤 Name: ${
     name?.trim() || "Not specified"
   }\n📞 Phone: ${phone.trim()}`;
 
-  try {
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: message,
-      }),
-    });
-    res.status(200).json({ success: true, message: "Application sent!" });
-  } catch (error) {
-    res.status(500).json({ success: false, message: "Sending error" });
-  }
+    try {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                chat_id: chatId,
+                text: message,
+            }),
+        });
+        res.status(200).json({ success: true, message: "Application sent!" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Sending error" });
+    }
 });
 
 const PORT = process.env.PORT || 5001;
