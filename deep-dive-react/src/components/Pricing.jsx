@@ -6,8 +6,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '../context/AuthContext';
 
 export default function Pricing() {
-  const { data: tickets, loading, error } = useFetch(`${import.meta.env.VITE_URL}/api/tickets`);
-  const { postData, loading: isBooking } = usePost(`${import.meta.env.VITE_URL}/api/bookings`);
+  const {
+    data: tickets,
+    loading,
+    error,
+  } = useFetch(`${'https://diving-club.onrender.com'}/api/tickets`);
+  const { postData, loading: isBooking } = usePost(
+    `${'https://diving-club.onrender.com'}/api/bookings`
+  );
 
   const [selectedTour, setSelectedTour] = useState(null);
   const [bookingSuccess, setBookingSuccess] = useState(false);

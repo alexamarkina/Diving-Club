@@ -1,9 +1,12 @@
 import React, { useState, useRef } from 'react';
 import styles from './Profile.module.css';
 import { useAuth } from '../hooks/useAuth';
+import { useAuthContext } from '../context/AuthContext';
+const API_URL = import.meta.env.VITE_URL || 'https://diving-club.onrender.com';
 
 export default function Profile() {
   const { logout } = useAuth();
+  const { token, loginSuccess } = useAuthContext();
   const fileInputRef = useRef(null);
 
   const [name, setName] = useState(localStorage.getItem('userName') || 'Sashka');
@@ -16,19 +19,51 @@ export default function Profile() {
   const [isEditingContacts, setIsEditingContacts] = useState(false);
   const [tempEmail, setTempEmail] = useState(email);
   const [tempPhone, setTempPhone] = useState(phone);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSaveName = () => {
-    setName(tempName);
-    localStorage.setItem('userName', tempName);
-    setIsEditingName(false);
+  const updateProfileOnServer = async (updatedEmail, updatedPhone, updatedName) => {
+    setErrorMsg('');
+    const response = await fetch(`${API_URL}/api/users/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${localStorage.getItem('token')}`,
+      },
+      body: JSON.stringify({
+        email: updatedEmail,
+        phone: updatedPhone,
+        name: updatedName,
+      }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || 'Failed to update profile');
+    }
+
+    loginSuccess(data.token, data.email, data.phone, data.name);
+    return data;
   };
 
-  const handleSaveContacts = () => {
-    setEmail(tempEmail);
-    setPhone(tempPhone);
-    localStorage.setItem('userEmail', tempEmail);
-    localStorage.setItem('userPhone', tempPhone);
-    setIsEditingContacts(false);
+  const handleSaveName = async () => {
+    try {
+      await updateProfileOnServer(email, phone, tempName);
+      setName(tempName);
+      setIsEditingName(false);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  };
+
+  const handleSaveContacts = async () => {
+    try {
+      await updateProfileOnServer(tempEmail, tempPhone, name);
+      setEmail(tempEmail);
+      setPhone(tempPhone);
+      setIsEditingContacts(false);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
   };
 
   const handleAvatarUpload = (e) => {
@@ -89,6 +124,7 @@ export default function Profile() {
       </div>
 
       <div className={styles.contactCard}>
+        {errorMsg && <p style={{ color: '#ff6b6b', marginBottom: '10px' }}>{errorMsg}</p>}
         {isEditingContacts ? (
           <div className={styles.editContactsBox}>
             <input type="email" value={tempEmail} onChange={(e) => setTempEmail(e.target.value)} />
