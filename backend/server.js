@@ -3,8 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
-const fs = require("fs");
-const path = require("path");
+const mysql = require("mysql2/promise");
 
 const app = express();
 
@@ -17,21 +16,21 @@ if (!SECRET_KEY) {
     process.exit(1);
 }
 
-const DB_PATH = path.join(__dirname, "db.json");
+const isSslEnabled = process.env.DB_SSL === "true";
 
-const readDB = () => {
-    if (!fs.existsSync(DB_PATH)) {
-        fs.writeFileSync(
-            DB_PATH,
-            JSON.stringify({ users: [], bookings: [] }, null, 2)
-        );
-    }
-    return JSON.parse(fs.readFileSync(DB_PATH, "utf-8"));
-};
-
-const writeDB = (data) => {
-    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2));
-};
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT) || 3306,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  ...(isSslEnabled
+    ? { ssl: { rejectUnauthorized: true } }
+    : { allowPublicKeyRetrieval: true }),
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+});
 
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers["authorization"];
@@ -83,35 +82,53 @@ app.get("/api/tickets", (req, res) => {
     res.json(tickets);
 });
 
-app.get("/api/bookings", authenticateToken, (req, res) => {
-    const db = readDB();
-    const userBookings = db.bookings.filter(
-        (b) => b.userEmail === req.user.email
+app.get("/api/bookings", authenticateToken, async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT id, title, price, email AS userEmail, created_at AS createdAt
+       FROM bookings
+       WHERE user_id = ?
+       ORDER BY created_at DESC`,
+      [req.user.id]
     );
-    res.json(userBookings);
+    res.json(rows);
+  } catch (error) {
+    console.error("GET /api/bookings error:", error);
+    res
+      .status(500)
+      .json({ message: "Database error while fetching bookings." });
+  }
 });
 
-app.post("/api/bookings", authenticateToken, (req, res) => {
-    const { title, price } = req.body;
+app.post("/api/bookings", authenticateToken, async (req, res) => {
+  const { title, price } = req.body;
 
-    if (!title || price === undefined) {
-        return res
-            .status(400)
-            .json({ message: "Tour title and price are required." });
-    }
+  if (!title || price === undefined) {
+    return res
+      .status(400)
+      .json({ message: "Tour title and price are required." });
+  }
 
-    const db = readDB();
+  try {
+    const [result] = await pool.execute(
+      `INSERT INTO bookings (user_id, email, title, price)
+       VALUES (?, ?, ?, ?)`,
+      [req.user.id, req.user.email, title, price]
+    );
+
     const newBooking = {
-        id: Date.now(),
-        title,
-        price,
-        userEmail: req.user.email,
-        createdAt: new Date().toISOString(),
+      id: result.insertId,
+      title,
+      price,
+      userEmail: req.user.email,
+      createdAt: new Date().toISOString(),
     };
 
-    db.bookings.push(newBooking);
-    writeDB(db);
     res.status(201).json(newBooking);
+  } catch (error) {
+    console.error("POST /api/bookings error:", error);
+    res.status(500).json({ message: "Database error while creating booking." });
+  }
 });
 
 app.post("/api/auth/register", async(req, res) => {
@@ -129,26 +146,34 @@ app.post("/api/auth/register", async(req, res) => {
             .json({ message: "Password must be at least 6 characters long" });
     }
 
-    const db = readDB();
-    const existingUser = db.users.find((u) => u.email === email);
+  try {
+    const [existingUsers] = await pool.execute(
+      "SELECT id FROM users WHERE email = ?",
+      [email]
+    );
 
-    if (existingUser) {
-        return res
-            .status(400)
-            .json({ message: "User with this email already exists. Please Log in." });
+    if (existingUsers.length > 0) {
+      return res.status(400).json({
+        message: "User with this email already exists. Please Log in.",
+      });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const newUser = { id: Date.now(), email, password: hashedPassword };
-    db.users.push(newUser);
-    writeDB(db);
+    const [result] = await pool.execute(
+      "INSERT INTO users (email, password) VALUES (?, ?)",
+      [email, hashedPassword]
+    );
 
-    const token = jwt.sign({ id: newUser.id, email: newUser.email }, SECRET_KEY, {
-        expiresIn: "1h",
+    const token = jwt.sign({ id: result.insertId, email }, SECRET_KEY, {
+      expiresIn: "1h",
     });
 
-    res.status(201).json({ token, email: newUser.email });
+    res.status(201).json({ token, email });
+  } catch (error) {
+    console.error("POST /api/auth/register error:", error);
+    res.status(500).json({ message: "Database error during registration." });
+  }
 });
 
 app.post("/api/auth/login", async(req, res) => {
@@ -160,32 +185,32 @@ app.post("/api/auth/login", async(req, res) => {
             .json({ message: "Please enter your email and password" });
     }
 
-    const db = readDB();
-    const user = db.users.find((u) => u.email === email);
+  try {
+    const [rows] = await pool.execute(
+      "SELECT id, email, password FROM users WHERE email = ?",
+      [email]
+    );
 
-    const isPasswordValid = user ?
-        await bcrypt.compare(password, user.password) :
-        false;
+    const user = rows[0];
+    const isPasswordValid = user
+      ? await bcrypt.compare(password, user.password)
+      : false;
 
     if (!user || !isPasswordValid) {
-        return res.status(401).json({
-            message: "Invalid email or password. Try Sign up if you are new.",
-        });
-    }
-
-
-
-    if (!user) {
-        return res.status(401).json({
-            message: "Invalid email or password. Try Sign up if you are new.",
-        });
+      return res.status(401).json({
+        message: "Invalid email or password. Try Sign up if you are new.",
+      });
     }
 
     const token = jwt.sign({ id: user.id, email: user.email }, SECRET_KEY, {
-        expiresIn: "1h",
+      expiresIn: "1h",
     });
 
     res.json({ token, email: user.email });
+  } catch (error) {
+    console.error("POST /api/auth/login error:", error);
+    res.status(500).json({ message: "Database error during login." });
+  }
 });
 
 app.post("/api/call", async(req, res) => {
@@ -219,6 +244,13 @@ app.post("/api/call", async(req, res) => {
 });
 
 const PORT = process.env.PORT || 5001;
-app.listen(PORT, () => {
-    console.log(`Backend successfully launched on http://localhost:${PORT}`);
+app.listen(PORT, async () => {
+  try {
+    await pool.query("SELECT 1");
+    console.log(
+      `Backend successfully launched on http://localhost:${PORT} (Connected to MySQL)`
+    );
+  } catch (error) {
+    console.error("Failed to connect to MySQL:", error.message);
+  }
 });
