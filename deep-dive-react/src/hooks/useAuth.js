@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '../context/AuthContext';
-
-const API_URL = import.meta.env.VITE_URL || 'https://diving-club.onrender.com';
+import { API_URL } from '../api';
 
 export const useAuth = () => {
   const [loading, setLoading] = useState(false);
@@ -30,7 +29,7 @@ export const useAuth = () => {
       }
 
       if (data.token) {
-        loginSuccess(data.token, data.email, data.phone, data.name);
+        loginSuccess(data.token, data.email, data.phone, data.name, data.avatar);
         navigate('/cabinet');
       }
     } catch (err) {

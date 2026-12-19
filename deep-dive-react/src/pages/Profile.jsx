@@ -2,11 +2,11 @@ import React, { useState, useRef } from 'react';
 import styles from './Profile.module.css';
 import { useAuth } from '../hooks/useAuth';
 import { useAuthContext } from '../context/AuthContext';
-const API_URL = import.meta.env.VITE_URL || 'https://diving-club.onrender.com';
+import { API_URL } from '../api';
 
 export default function Profile() {
   const { logout } = useAuth();
-  const { token, loginSuccess } = useAuthContext();
+  const { loginSuccess } = useAuthContext();
   const fileInputRef = useRef(null);
 
   const [name, setName] = useState(localStorage.getItem('userName') || 'Sashka');
@@ -21,7 +21,12 @@ export default function Profile() {
   const [tempPhone, setTempPhone] = useState(phone);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const updateProfileOnServer = async (updatedEmail, updatedPhone, updatedName) => {
+  const updateProfileOnServer = async (
+    updatedEmail,
+    updatedPhone,
+    updatedName,
+    updatedAvatar = avatar
+  ) => {
     setErrorMsg('');
     const response = await fetch(`${API_URL}/api/users/profile`, {
       method: 'PUT',
@@ -33,6 +38,7 @@ export default function Profile() {
         email: updatedEmail,
         phone: updatedPhone,
         name: updatedName,
+        avatar: updatedAvatar,
       }),
     });
 
@@ -41,13 +47,13 @@ export default function Profile() {
       throw new Error(data.message || 'Failed to update profile');
     }
 
-    loginSuccess(data.token, data.email, data.phone, data.name);
+    loginSuccess(data.token, data.email, data.phone, data.name, data.avatar);
     return data;
   };
 
   const handleSaveName = async () => {
     try {
-      await updateProfileOnServer(email, phone, tempName);
+      await updateProfileOnServer(email, phone, tempName, avatar);
       setName(tempName);
       setIsEditingName(false);
     } catch (err) {
@@ -57,7 +63,7 @@ export default function Profile() {
 
   const handleSaveContacts = async () => {
     try {
-      await updateProfileOnServer(tempEmail, tempPhone, name);
+      await updateProfileOnServer(tempEmail, tempPhone, name, avatar);
       setEmail(tempEmail);
       setPhone(tempPhone);
       setIsEditingContacts(false);
@@ -68,14 +74,19 @@ export default function Profile() {
 
   const handleAvatarUpload = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatar(reader.result);
-        localStorage.setItem('userAvatar', reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64Image = reader.result;
+      try {
+        await updateProfileOnServer(email, phone, name, base64Image);
+        setAvatar(base64Image);
+      } catch (err) {
+        setErrorMsg(err.message);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   return (

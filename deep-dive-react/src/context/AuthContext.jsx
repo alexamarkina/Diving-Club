@@ -8,10 +8,13 @@ export const AuthProvider = ({ children }) => {
 
   const loginSuccess = (newToken, email, phone, name) => {
     localStorage.setItem('token', newToken);
-    localStorage.setItem('userEmail', email);
-    localStorage.setItem('userName', name || email.split('@')[0]);
-    if (phone) {
-      localStorage.setItem('userPhone', phone);
+    localStorage.setItem('userEmail', newEmail);
+    localStorage.setItem('userPhone', newPhone || '+380 00 000 00 00');
+    localStorage.setItem('userName', newName || '');
+    if (newAvatar) {
+      localStorage.setItem('userAvatar', newAvatar);
+    } else {
+      localStorage.removeItem('userAvatar');
     }
     setToken(newToken);
     setUserEmail(email);
