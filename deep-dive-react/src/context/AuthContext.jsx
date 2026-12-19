@@ -17,8 +17,9 @@ export const AuthProvider = ({ children }) => {
     } else {
       localStorage.removeItem('userAvatar');
     }
+
     setToken(newToken);
-    setUserEmail(email);
+    setUserEmail(newEmail);
   };
 
   const logout = () => {
