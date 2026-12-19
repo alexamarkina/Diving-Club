@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import styles from './Profile.module.css';
 import { useAuth } from '../hooks/useAuth';
 import { useAuthContext } from '../context/AuthContext';
@@ -94,7 +94,7 @@ export default function Profile() {
       <div className={styles.headerCentered}>
         <div
           className={styles.avatarWrapper}
-          onClick={() => fileInputRef.current.click()}
+          onClick={() => fileInputRef.current?.click()}
           title="Change photo"
         >
           {avatar ? (
@@ -102,14 +102,15 @@ export default function Profile() {
           ) : (
             <div className={styles.avatarPlaceholder}>👤</div>
           )}
-          <input
-            type="file"
-            accept="image/*"
-            ref={fileInputRef}
-            style={{ display: 'none' }}
-            onChange={handleAvatarUpload}
-          />
         </div>
+
+        <input
+          type="file"
+          accept="image/*"
+          ref={fileInputRef}
+          style={{ display: 'none' }}
+          onChange={handleAvatarUpload}
+        />
 
         {isEditingName ? (
           <div className={styles.editNameBox}>
