@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import styles from './Booking.module.css';
+import { API_URL } from '../api';
 
 export default function Booking() {
   const [name, setName] = useState('');
@@ -19,7 +20,7 @@ export default function Booking() {
     }
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_URL}/api/call`, {
+      const response = await fetch(`${API_URL}/api/call`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, phone }),

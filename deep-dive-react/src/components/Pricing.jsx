@@ -4,10 +4,11 @@ import { usePost } from '../hooks/usePost';
 import styles from './Pricing.module.css';
 import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '../context/AuthContext';
+import { API_URL } from '../api';
 
 export default function Pricing() {
-  const { data: tickets, loading, error } = useFetch(`${import.meta.env.VITE_URL}/api/tickets`);
-  const { postData, loading: isBooking } = usePost(`${import.meta.env.VITE_URL}/api/bookings`);
+  const { data: tickets, loading, error } = useFetch(`${API_URL}/api/tickets`);
+  const { postData, loading: isBooking } = usePost(`${API_URL}/api/bookings`);
 
   const [selectedTour, setSelectedTour] = useState(null);
   const [bookingSuccess, setBookingSuccess] = useState(false);

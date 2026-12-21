@@ -8,7 +8,7 @@ const mysql = require("mysql2/promise");
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "5mb" }));
 
 const SECRET_KEY = process.env.JWT_SECRET;
 if (!SECRET_KEY) {
@@ -25,7 +25,7 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   ...(isSslEnabled
-    ? { ssl: { rejectUnauthorized: true } }
+    ? { ssl: { rejectUnauthorized: false } }
     : { allowPublicKeyRetrieval: true }),
   waitForConnections: true,
   connectionLimit: 10,
@@ -37,16 +37,18 @@ const authenticateToken = (req, res, next) => {
     const token = authHeader && authHeader.split(" ")[1];
 
     if (!token) {
-        return res.status(401).json({ message: "Access denied. Token missing." });
-    }
+    return res.status(401).json({ message: "Access denied. Token missing." });
+  }
 
-    jwt.verify(token, SECRET_KEY, (err, decodedUser) => {
-        if (err) {
-            return res.status(403).json({ message: "Invalid or expired token." });
-        }
-        req.user = decodedUser;
-        next();
-    });
+  jwt.verify(token, SECRET_KEY, (err, decodedUser) => {
+    if (err) {
+      console.log("JWT ERROR:", err.message);
+      return res.status(403).json({ message: "Invalid or expired token." });
+    }
+    req.user = decodedUser;
+    next();
+  });
+
 };
 
 const tickets = [{
@@ -89,7 +91,7 @@ app.get("/api/bookings", authenticateToken, async (req, res) => {
        FROM bookings
        WHERE user_id = ?
        ORDER BY created_at DESC`,
-      [req.user.id]
+      [req.user.id],
     );
     res.json(rows);
   } catch (error) {
@@ -113,7 +115,7 @@ app.post("/api/bookings", authenticateToken, async (req, res) => {
     const [result] = await pool.execute(
       `INSERT INTO bookings (user_id, email, title, price)
        VALUES (?, ?, ?, ?)`,
-      [req.user.id, req.user.email, title, price]
+      [req.user.id, req.user.email, title, price],
     );
 
     const newBooking = {
@@ -149,7 +151,7 @@ app.post("/api/auth/register", async(req, res) => {
   try {
     const [existingUsers] = await pool.execute(
       "SELECT id FROM users WHERE email = ?",
-      [email]
+      [email],
     );
 
     if (existingUsers.length > 0) {
@@ -162,7 +164,7 @@ app.post("/api/auth/register", async(req, res) => {
 
     const [result] = await pool.execute(
       "INSERT INTO users (email, password) VALUES (?, ?)",
-      [email, hashedPassword]
+      [email, hashedPassword],
     );
 
     const token = jwt.sign({ id: result.insertId, email }, SECRET_KEY, {
@@ -187,8 +189,8 @@ app.post("/api/auth/login", async(req, res) => {
 
   try {
     const [rows] = await pool.execute(
-      "SELECT id, email, password FROM users WHERE email = ?",
-      [email]
+      "SELECT id, email, password, name, phone, avatar FROM users WHERE email = ?",
+      [email],
     );
 
     const user = rows[0];
@@ -206,7 +208,13 @@ app.post("/api/auth/login", async(req, res) => {
       expiresIn: "1h",
     });
 
-    res.json({ token, email: user.email });
+    res.json({
+      token,
+      email: user.email,
+      name: user.name || user.email.split("@")[0],
+      phone: user.phone || "+380 00 000 00 00",
+      avatar: user.avatar || null,
+    });
   } catch (error) {
     console.error("POST /api/auth/login error:", error);
     res.status(500).json({ message: "Database error during login." });
@@ -243,12 +251,69 @@ app.post("/api/call", async(req, res) => {
     }
 });
 
+app.put("/api/users/profile", authenticateToken, async (req, res) => {
+  const { email, phone, name, avatar } = req.body;
+
+  if (!email || !email.trim()) {
+    return res.status(400).json({ message: "Email is required." });
+  }
+
+  try {
+    const [existing] = await pool.execute(
+      "SELECT id FROM users WHERE email = ? AND id != ?",
+      [email.trim(), req.user.id],
+    );
+
+    if (existing.length > 0) {
+      return res.status(400).json({ message: "This email is already taken." });
+    }
+
+    await pool.execute(
+      `UPDATE users 
+       SET email = ?, phone = COALESCE(?, phone), name = COALESCE(?, name), avatar = COALESCE(?, avatar)
+       WHERE id = ?`,
+      [email.trim(), phone || null, name || null, avatar || null, req.user.id],
+    );
+
+    await pool.execute("UPDATE bookings SET email = ? WHERE user_id = ?", [
+      email.trim(),
+      req.user.id,
+    ]);
+
+    const newToken = jwt.sign(
+      { id: req.user.id, email: email.trim() },
+      SECRET_KEY,
+      { expiresIn: "1h" },
+    );
+
+    res.json({
+      token: newToken,
+      email: email.trim(),
+      phone,
+      name,
+      avatar: avatar || null,
+    });
+  } catch (error) {
+    console.error("PUT /api/users/profile error:", error);
+    res.status(500).json({ message: "Database error while updating profile." });
+  }
+});
+
 const PORT = process.env.PORT || 5001;
 app.listen(PORT, async () => {
   try {
     await pool.query("SELECT 1");
+    try {
+      await pool.query("ALTER TABLE users ADD COLUMN name VARCHAR(100) NULL");
+    } catch (e) {}
+    try {
+      await pool.query("ALTER TABLE users ADD COLUMN phone VARCHAR(50) NULL");
+    } catch (e) {}
+    try {
+      await pool.query("ALTER TABLE users ADD COLUMN avatar LONGTEXT NULL");
+    } catch (e) {}
     console.log(
-      `Backend successfully launched on http://localhost:${PORT} (Connected to MySQL)`
+      `Backend successfully launched on http://localhost:${PORT} (Connected to MySQL)`,
     );
   } catch (error) {
     console.error("Failed to connect to MySQL:", error.message);
